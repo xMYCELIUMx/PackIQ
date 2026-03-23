@@ -1,16 +1,24 @@
-import { PrismaClient } from "@/generated/prisma";
+import * as PrismaModule from "@prisma/client";
 
-const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined;
-};
+type PrismaClientConstructor = new (args?: Record<string, unknown>) => object;
+
+const PrismaClientCtor = (PrismaModule as { PrismaClient?: PrismaClientConstructor }).PrismaClient;
+
+type PrismaClient = object;
+
+const globalForPrisma = globalThis as { prisma?: PrismaClient };
 
 function createPrismaClient() {
+  if (!PrismaClientCtor) {
+    throw new Error("PrismaClient export is unavailable. Run `prisma generate` before starting the app.");
+  }
+
   const accelerateUrl =
     process.env.PRISMA_ACCELERATE_URL ??
     process.env.DATABASE_URL ??
     "prisma://local-placeholder";
 
-  return new PrismaClient({ accelerateUrl });
+  return new PrismaClientCtor({ accelerateUrl });
 }
 
 function getPrismaClient() {
@@ -27,9 +35,7 @@ function getPrismaClient() {
   return client;
 }
 
-// Lazy proxy prevents Prisma client construction at module-import/build-analysis time.
-// The real client is instantiated on first actual usage.
-export const prisma = new Proxy({} as PrismaClient, {
+export const prisma = new Proxy({} as Record<string, unknown>, {
   get(_target, prop, receiver) {
     const client = getPrismaClient();
     return Reflect.get(client, prop, receiver);
